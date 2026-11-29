@@ -111,12 +111,14 @@ export default async function handler(req: Request) {
   try {
     const GROQ_API_KEY = (globalThis as any).process?.env?.GROQ_API_KEY || '';
     const DATABASE_URL = (globalThis as any).process?.env?.DATABASE_URL || '';
-    const SHEETDB_API_URL = (globalThis as any).process?.env?.SHEETDB_API_URL || '';
+    const SHEETDB_API_URL =
+      (globalThis as any).process?.env?.SHEETDB_API_URL || 'https://sheetdb.io/api/v1/u7wig4gffrk50';
     const TELEGRAM_BOT_TOKEN = (globalThis as any).process?.env?.TELEGRAM_BOT_TOKEN || '';
     const TELEGRAM_CHAT_ID = (globalThis as any).process?.env?.TELEGRAM_CHAT_ID || '';
     const WHATSAPP_TOKEN = (globalThis as any).process?.env?.WHATSAPP_TOKEN || '';
     const WHATSAPP_PHONE_ID = (globalThis as any).process?.env?.WHATSAPP_PHONE_ID || '';
-    const ADMIN_WHATSAPP_NUMBER = (globalThis as any).process?.env?.ADMIN_WHATSAPP_NUMBER || '';
+    const ADMIN_WHATSAPP_NUMBER =
+      (globalThis as any).process?.env?.ADMIN_WHATSAPP_NUMBER || '918555892883';
 
     if (!GROQ_API_KEY) {
       return new Response(
@@ -135,6 +137,30 @@ export default async function handler(req: Request) {
       return new Response(
         JSON.stringify({ output: 'Please enter a valid message for ApexDesk AI.', reply: 'Please enter a valid message for ApexDesk AI.' }),
         { status: 400, headers: securityHeaders }
+      );
+    }
+
+    // Direct Greeting Handler (Does NOT log to Google Sheets, DB, WhatsApp, or Telegram)
+    const normalizedGreeting = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim();
+    const greetingsList = [
+      'hi',
+      'hello',
+      'hey',
+      'hii',
+      'hiii',
+      'helo',
+      'namaste',
+      'good morning',
+      'good afternoon',
+      'good evening',
+    ];
+
+    if (greetingsList.includes(normalizedGreeting)) {
+      const welcomeReply =
+        'Welcome to ApexDesk AI! How can I assist you today? You can ask me to place an order, book an appointment, or inquire about our services.';
+      return new Response(
+        JSON.stringify({ output: welcomeReply, reply: welcomeReply, status: 'greeting' }),
+        { status: 200, headers: securityHeaders }
       );
     }
 
@@ -235,7 +261,7 @@ Otherwise use CHAT.`;
       const cleanAmount = String(aiDecision.amount || '15000').replace(/[^0-9]/g, '') || '15000';
       const cleanDetails = sanitizeInput(aiDecision.details || cleanProduct, 300);
 
-      // 1. Save to Neon PostgreSQL Database (Parameterized Query prevents SQL Injection)
+      // 1. Save to Neon PostgreSQL Database
       let dbStatus = 'Postgres Skipped';
       if (DATABASE_URL) {
         try {
@@ -364,3 +390,4 @@ Otherwise use CHAT.`;
     );
   }
 }
+           
