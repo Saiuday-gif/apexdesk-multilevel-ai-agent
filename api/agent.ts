@@ -41,15 +41,16 @@ function buildGoogleCalendarLink(title: string, details: string, isoStart?: stri
   }
   const end = new Date(start.getTime() + 30 * 60 * 1000);
   const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent( title )}&dates=${fmt(start)}/${fmt(end)}&details=${encodeURIComponent(details)}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
+    title
+  )}&dates=${fmt(start)}/${fmt(end)}&details=${encodeURIComponent(details)}`;
 }
 
-async function triggerAppsScriptWebhook(
+async function triggerGoogleCalendarWebhook(
   webhookUrl: string,
-  payload: Record<string, string>,
-  fallbackLabel = 'Calendar Link Ready'
+  payload: Record<string, string>
 ): Promise<string> {
-  if (!webhookUrl) return fallbackLabel;
+  if (!webhookUrl) return 'Calendar Link Ready';
   try {
     const res = await fetch(webhookUrl, {
       method: 'POST',
@@ -75,7 +76,10 @@ async function sendWhatsAppNotification(
   if (!token || !phoneId || !targetPhone) return 'WhatsApp Skipped (Missing Config)';
 
   try {
-    const waRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`,
+    const waRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -93,7 +97,10 @@ async function sendWhatsAppNotification(
     const errJson = (await waRes.json().catch(() => ({}))) as { error?: { code?: number } };
     const errCode = errJson?.error?.code;
 
-    const templateRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`,
+    const templateRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -200,10 +207,59 @@ export default async function handler(req: Request) {
     const formName = sanitizeInput(data.name || data.client_name || telegramSenderName, 100);
     const formPhone = sanitizeInput(data.phone || data.client_phone, 25);
 
-    const sendTelegramReply = async (chatId: string, text: string): Promise<string> => {
-      if (!TELEGRAM_BOT_TOKEN || !chatId) return 'Telegram Skipped';
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text }), }); return res.ok ? 'Telegram Sent' : 'Telegram Error'; } catch { return 'Telegram Network Error'; } };  if (!userMessage) { return new Response( JSON.stringify({ output: 'Please enter a valid message.', reply: 'Please enter a valid message.' }), { status: 200, headers: securityHeaders } ); }  // 1. Direct Greeting Handler const normalizedGreeting = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim(); const greetingsList = [ 'hi', 'hello', 'hey', 'hii', 'hiii', 'helo', 'namaste', 'start', 'good morning', 'good afternoon', 'good evening', ];  if (greetingsList.includes(normalizedGreeting)) { const welcomeReply = 'Welcome to ApexDesk AI! How can I assist you today? You can ask me to send Emails, WhatsApp, or Telegram messages (individually or all together), place/track orders, schedule Google Calendar meetings, view booking history, or escalate priority support.'; if (isTelegramWebhook) { await sendTelegramReply(incomingTelegramChatId, welcomeReply); } return new Response( JSON.stringify({ output: welcomeReply, reply: welcomeReply, status: 'greeting', ok: true }), { status: 200, headers: securityHeaders } ); }  if (!GROQ_API_KEY) { return new Response( JSON.stringify({ output: 'GROQ_API_KEY missing.', reply: 'GROQ_API_KEY missing.' }), { status: 200, headers: securityHeaders } ); }  let selectedModel = 'llama-3.1-8b-instant'; const modelsRes = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
+    const sendTelegramReply = async (chatId: string, text: string) => {
+      if (!TELEGRAM_BOT_TOKEN || !chatId) return;
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text }),
+      });
+    };
+
+    if (!userMessage) {
+      return new Response(
+        JSON.stringify({ output: 'Please enter a valid message.', reply: 'Please enter a valid message.' }),
+        { status: 200, headers: securityHeaders }
+      );
+    }
+
+    const normalizedGreeting = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim();
+    const greetingsList = [
+      'hi',
+      'hello',
+      'hey',
+      'hii',
+      'hiii',
+      'helo',
+      'namaste',
+      'start',
+      'good morning',
+      'good afternoon',
+      'good evening',
+    ];
+
+    if (greetingsList.includes(normalizedGreeting)) {
+      const welcomeReply =
+        'Welcome to ApexDesk AI! How can I assist you today? You can ask me to send Emails, WhatsApp, or Telegram messages (individually or all together), place/track orders, schedule Google Calendar meetings, view booking history, or escalate priority support.';
+      if (isTelegramWebhook) {
+        await sendTelegramReply(incomingTelegramChatId, welcomeReply);
+      }
+      return new Response(
+        JSON.stringify({ output: welcomeReply, reply: welcomeReply, status: 'greeting', ok: true }),
+        { status: 200, headers: securityHeaders }
+      );
+    }
+
+    if (!GROQ_API_KEY) {
+      return new Response(
+        JSON.stringify({ output: 'GROQ_API_KEY missing.', reply: 'GROQ_API_KEY missing.' }),
+        { status: 200, headers: securityHeaders }
+      );
+    }
+
+    let selectedModel = 'llama-3.1-8b-instant';
+    const modelsRes = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${GROQ_API_KEY}` },
     });
     if (modelsRes.ok) {
       const modelsJson = (await modelsRes.json()) as { data?: Array<{ id: string }> };
@@ -237,12 +293,9 @@ SECURITY & COMPLIANCE RULES:
 CLASSIFICATION RULES (CRITICAL):
 - Look ONLY at the user's actual "Message" text to decide the "action". Do NOT trigger LOG_LEAD_OR_MEETING just because Form Email or Form Name is pre-filled.
 - Use "SEND_MESSAGE" whenever the user explicitly asks to draft/write AND send/forward a message or email to Email, WhatsApp, Telegram, or all three together.
-  * Set "targetChannels" to an array containing any requested channels from ["EMAIL", "WHATSAPP", "TELEGRAM"].
-  * If user says "send to all", "all three", or "email, whatsapp and telegram", set "targetChannels": ["EMAIL", "WHATSAPP", "TELEGRAM"].
-  * If user says only "send email" or "send to my email", set "targetChannels": ["EMAIL"].
-  * If user says only "send whatsapp", set "targetChannels": ["WHATSAPP"].
-  * If user says only "send telegram", set "targetChannels": ["TELEGRAM"].
-  * Put the clean, complete drafted message or email body inside "messageContent" and a clear subject inside "emailSubject".
+  * Set "targetChannels" to an array containing requested channels from ["EMAIL", "WHATSAPP", "TELEGRAM"].
+  * If user asks for all three ("email, whatsapp, telegram" or "all"), set "targetChannels": ["EMAIL", "WHATSAPP", "TELEGRAM"].
+  * Put the complete drafted message/email body in "messageContent" and subject in "emailSubject".
 - Use "PLACE_ORDER" ONLY when the user explicitly places a new order, buys a product/package, or requests an order entry.
 - Use "CHECK_ORDER" when the user asks to check, track, or verify the status of an existing or latest order.
 - Use "LOG_LEAD_OR_MEETING" when the user explicitly asks to book/schedule a NEW appointment, calendar meeting, consultation, demo, or call, OR shares contact details requesting follow-up.
@@ -273,250 +326,52 @@ Respond ONLY in valid JSON format with these exact keys:
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${GROQ_API_KEY}`, }, body: JSON.stringify({ model: selectedModel, messages: [ { role: 'system', content: systemInstruction }, { role: 'user', content: `Message: ${userMessage}\n(Optional Profile Context - Name: ${formName}, Email:${formEmail}, Phone: ${formPhone})`, }, ], response_format: { type: 'json_object' }, max_tokens: 2048, temperature: 0.2, }), });  const groqJson = (await groqRes.json()) as { choices?: Array<{ message?: { content?: string } }> }; const aiRawContent = groqJson.choices?.[0]?.message?.content; if (!groqRes.ok \vert{}\vert{} !aiRawContent) { const busyMsg = 'AI service is temporarily busy. Please try again shortly.'; if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, busyMsg); return new Response(JSON.stringify({ output: busyMsg, reply: busyMsg }), { status: 200, headers: securityHeaders, }); }  const aiDecision = JSON.parse(aiRawContent) as { action: string; targetChannels?: string[]; emailSubject?: string; messageContent?: string; extractedName?: string; extractedEmail?: string; extractedPhone?: string; productService?: string; quantity?: string; amount?: string; meetingIsoStart?: string; meetingReadableTime?: string; details?: string; reply: string; };  const finalName = sanitizeInput(aiDecision.extractedName \vert{}\vert{} formName \vert{}\vert{} 'Website Lead', 100); const finalEmail = sanitizeInput(aiDecision.extractedEmail \vert{}\vert{} formEmail \vert{}\vert{} 'saiuday8161@gmail.com', 150); const rawDigits = String(aiDecision.extractedPhone \vert{}\vert{} formPhone \vert{}\vert{} '').replace(/\D/g, ''); const finalPhone = rawDigits.length >= 10 ? rawDigits.slice(-12) : 'Not Provided';  const targetWhatsapp = finalPhone !== 'Not Provided' ? finalPhone.startsWith('91') ? finalPhone : `91${finalPhone.slice(-10)}`
-        : ADMIN_WHATSAPP_NUMBER;
-
-    const adminChatId = TELEGRAM_CHAT_ID || incomingTelegramChatId;
-    const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
-
-    if (sql) {
-      await sql`
-        CREATE TABLE IF NOT EXISTS apexdesk_records (
-          id SERIAL PRIMARY KEY,
-          order_id VARCHAR(50) UNIQUE,
-          action_type VARCHAR(50),
-          customer_name VARCHAR(150),
-          email VARCHAR(150),
-          phone VARCHAR(50),
-          product_service TEXT,
-          quantity VARCHAR(20),
-          amount VARCHAR(30),
-          payment_status VARCHAR(50) DEFAULT 'Pending',
-          details TEXT,
-          record_date VARCHAR(30),
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-    }
-
-    // MULTI-CHANNEL DISPATCHER: INDIVIDUAL OR ALL-AT-ONCE (EMAIL + WHATSAPP + TELEGRAM)
-    if (aiDecision.action === 'SEND_MESSAGE') {
-      const requested = Array.isArray(aiDecision.targetChannels)
-        ? aiDecision.targetChannels.map((c) => String(c).toUpperCase())
-        : [];
-      const channelsToSend = requested.length > 0 ? requested : ['EMAIL', 'WHATSAPP', 'TELEGRAM'];
-
-      const bodyToDeliver = (aiDecision.messageContent || aiDecision.reply || userMessage).trim();
-      const subjectToDeliver = sanitizeInput(aiDecision.emailSubject || 'ApexDesk AI Message', 180);
-      const deliveryStatuses: string[] = [];
-
-      if (channelsToSend.includes('EMAIL')) {
-        const emailStatus = await triggerAppsScriptWebhook(
-          GOOGLE_CALENDAR_WEBHOOK_URL,
+        Authorization: `Bearer ${GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: selectedModel,
+        messages: [
+          { role: 'system', content: systemInstruction },
           {
-            action: 'SEND_EMAIL',
-            email: finalEmail,
-            subject: subjectToDeliver,
-            body: bodyToDeliver,
+            role: 'user',
+            content: `Message: ${userMessage}\n(Optional Profile Context - Name: ${formName}, Email: ${formEmail}, Phone: ${formPhone})`,
           },
-          'Email Webhook Missing'
-        );
-        deliveryStatuses.push(`${emailStatus} (${finalEmail})`);
-      }
+        ],
+        response_format: { type: 'json_object' },
+        max_tokens: 2048,
+        temperature: 0.2,
+      }),
+    });
 
-      if (channelsToSend.includes('WHATSAPP')) {
-        const waStatus = await sendWhatsAppNotification(
-          WHATSAPP_TOKEN,
-          WHATSAPP_PHONE_ID,
-          targetWhatsapp,
-          `📩 *ApexDesk AI Message*\n\n${bodyToDeliver}`
-        );
-        deliveryStatuses.push(waStatus);
-      }
-
-      if (channelsToSend.includes('TELEGRAM')) {
-        const tgStatus = await sendTelegramReply(
-          adminChatId,
-          `📩 ApexDesk AI Dispatch:\n\n${bodyToDeliver}`
-        );
-        deliveryStatuses.push(tgStatus);
-      }
-
-      const statusLine = deliveryStatuses.join(' | ');
-      const dispatchReply = `✅ Message dispatched successfully!\n\n📡 Delivery Status: ${statusLine}\n\n---\n${bodyToDeliver}`;
-
-      if (isTelegramWebhook && !channelsToSend.includes('TELEGRAM')) {
-        await sendTelegramReply(incomingTelegramChatId, dispatchReply);
-      }
-
-      return new Response(
-        JSON.stringify({
-          output: dispatchReply,
-          reply: dispatchReply,
-          status: statusLine,
-          ok: true,
-        }),
-        { status: 200, headers: securityHeaders }
-      );
-    }
-
-    // FEATURE 1: LIVE ORDER STATUS LOOKUP
-    if (aiDecision.action === 'CHECK_ORDER') {
-      if (!sql) {
-        const noDbReply = 'Live database lookup is currently unavailable. Please try again later.';
-        if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, noDbReply);
-        return new Response(JSON.stringify({ output: noDbReply, reply: noDbReply, status: 'db_unavailable' }), {
-          status: 200,
-          headers: securityHeaders,
-        });
-      }
-
-      const orders = (finalPhone !== 'Not Provided'
-        ? await sql`
-            SELECT order_id, customer_name, product_service, quantity, amount, payment_status, record_date
-            FROM apexdesk_records
-            WHERE action_type = 'PLACE_ORDER' AND (phone = ${finalPhone} OR email =${finalEmail})
-            ORDER BY created_at DESC LIMIT 1
-          `
-        : await sql`
-            SELECT order_id, customer_name, product_service, quantity, amount, payment_status, record_date
-            FROM apexdesk_records
-            WHERE action_type = 'PLACE_ORDER' AND email = ${finalEmail}
-            ORDER BY created_at DESC LIMIT 1
-          `) as Array<Record<string, string>>;
-
-      if (orders.length > 0) {
-        const latest = orders[0];
-        const statusReply = `📦 Live Order Status (${latest.order_id}):\n• Customer: ${latest.customer_name}\n• Package: ${latest.product_service} (Qty: ${latest.quantity})\n• Amount: ₹${latest.amount}\n• Status: ${latest.payment_status} (Date:${latest.record_date})`;
-
-        const waStatus = await sendWhatsAppNotification(
-          WHATSAPP_TOKEN,
-          WHATSAPP_PHONE_ID,
-          targetWhatsapp,
-          `ApexDesk AI Order Update:\n${statusReply}`
-        );
-
-        if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, statusReply);
-        return new Response(
-          JSON.stringify({ output: statusReply, reply: statusReply, status: `order_found (${waStatus})`, ok: true }), { status: 200, headers: securityHeaders } ); }  const notFoundReply = 'No orders found under your registered email or phone number yet. Please enter your phone number in the sidebar or place a new order first.'; if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, notFoundReply); return new Response( JSON.stringify({ output: notFoundReply, reply: notFoundReply, status: 'order_not_found', ok: true }), { status: 200, headers: securityHeaders } ); }  // FEATURE 2: CANCEL OR RESCHEDULE MEETING (With Google Calendar Sync) if (aiDecision.action === 'CANCEL_OR_RESCHEDULE_MEETING') { const isCancel = /cancel/i.test(userMessage); const cleanUpdate = sanitizeInput(aiDecision.meetingReadableTime \vert{}\vert{} aiDecision.details \vert{}\vert{} userMessage, 250); const updatedStatus = isCancel ? 'Cancelled' : `Rescheduled: ${cleanUpdate}`;
-
-      if (sql) {
-        await sql`
-          UPDATE apexdesk_records
-          SET payment_status = ${updatedStatus}, details =${cleanUpdate}
-          WHERE id = (
-            SELECT id FROM apexdesk_records
-            WHERE action_type = 'LOG_LEAD_OR_MEETING' AND (email = ${finalEmail} OR phone =${finalPhone})
-            ORDER BY created_at DESC LIMIT 1
-          )
-        `;
-      }
-
-      const calStatus = await triggerAppsScriptWebhook(GOOGLE_CALENDAR_WEBHOOK_URL, {
-        action: isCancel ? 'CANCEL' : 'BOOK',
-        clientName: finalName,
-        title: `ApexDesk Meeting (Rescheduled) - ${finalName}`,
-        description: `Updated Requirement: ${cleanUpdate}\nPhone:${finalPhone}`,
-        email: finalEmail,
-        startTime: aiDecision.meetingIsoStart || '',
+    const groqJson = (await groqRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const aiRawContent = groqJson.choices?.[0]?.message?.content;
+    if (!groqRes.ok || !aiRawContent) {
+      const busyMsg = 'AI service is temporarily busy. Please try again shortly.';
+      if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, busyMsg);
+      return new Response(JSON.stringify({ output: busyMsg, reply: busyMsg }), {
+        status: 200,
+        headers: securityHeaders,
       });
-
-      const waStatus = await sendWhatsAppNotification(
-        WHATSAPP_TOKEN,
-        WHATSAPP_PHONE_ID,
-        targetWhatsapp,
-        `📅 *ApexDesk AI Appointment Update*\n\nHi ${finalName},\nYour meeting status is now: *${updatedStatus}*\nCalendar:${calStatus}\n\n- ApexDesk AI Team`
-      );
-
-      if (TELEGRAM_BOT_TOKEN && adminChatId) {
-        await sendTelegramReply(
-          adminChatId,
-          `📅 Meeting ${isCancel ? 'Cancelled' : 'Rescheduled'}:\nName: ${finalName}\nPhone: ${maskPhone(finalPhone)}\nUpdate:${updatedStatus}\nCalendar: ${calStatus} \vert{} WA:${waStatus}`
-        );
-      }
-
-      const meetingReply = `✅ Your appointment status has been updated to "${updatedStatus}" (${calStatus} \vert{}${waStatus}).`;
-      if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, meetingReply);
-
-      return new Response(
-        JSON.stringify({ output: meetingReply, reply: meetingReply, status: `${calStatus} \vert{}${waStatus}`, ok: true }),
-        { status: 200, headers: securityHeaders }
-      );
     }
 
-    // FEATURE 3: CUSTOMER ORDER & BOOKING HISTORY
-    if (aiDecision.action === 'GET_HISTORY') {
-      if (!sql) {
-        const noDb = 'History lookup requires database connection.';
-        return new Response(JSON.stringify({ output: noDb, reply: noDb }), { status: 200, headers: securityHeaders });
-      }
+    const aiDecision = JSON.parse(aiRawContent) as {
+      action: string;
+      targetChannels?: string[];
+      emailSubject?: string;
+      messageContent?: string;
+      extractedName?: string;
+      extractedEmail?: string;
+      extractedPhone?: string;
+      productService?: string;
+      quantity?: string;
+      amount?: string;
+      meetingIsoStart?: string;
+      meetingReadableTime?: string;
+      details?: string;
+      reply: string;
+    };
 
-      const records = (await sql`
-        SELECT order_id, action_type, product_service, amount, payment_status, record_date
-        FROM apexdesk_records
-        WHERE email = ${finalEmail} OR (phone =${finalPhone} AND phone != 'Not Provided')
-        ORDER BY created_at DESC LIMIT 5
-      `) as Array<Record<string, string>>;
-
-      const historyReply =
-        records.length > 0
-          ? `📜 Your Recent ApexDesk AI Records:\n` +
-            records
-              .map(
-                (r: Record<string, string>, i: number) =>
-                  `${i + 1}. [${r.order_id}] ${r.product_service} — Status:${r.payment_status} (${r.record_date})` ) .join('\n') : 'No past orders or appointments found for your account yet.';  if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, historyReply); return new Response( JSON.stringify({ output: historyReply, reply: historyReply, status: 'history_fetched', ok: true }), { status: 200, headers: securityHeaders } ); }  // FEATURE 4: PRIORITY HUMAN SUPPORT ESCALATION if (aiDecision.action === 'PRIORITY_SUPPORT') { const ticketId = `TKT-2026-${Math.floor(100 + Math.random() * 900)}`;
-      const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      const cleanIssue = sanitizeInput(aiDecision.details || userMessage, 300);
-
-      if (sql) {
-        await sql`
-          INSERT INTO apexdesk_records (
-            order_id, action_type, customer_name, email, phone,
-            product_service, quantity, amount, payment_status, details, record_date
-          ) VALUES (
-            ${ticketId}, 'PRIORITY_SUPPORT',${finalName}, ${finalEmail},${finalPhone},
-            'Priority Support', '1', '0', 'Escalated', ${cleanIssue},${todayDate}
-          )
-        `;
-      }
-
-      const waStatus = await sendWhatsAppNotification(
-        WHATSAPP_TOKEN,
-        WHATSAPP_PHONE_ID,
-        targetWhatsapp,
-        `🚨 *ApexDesk Priority Ticket (${ticketId})*\n\nHi${finalName},\nWe have escalated your request: "${cleanIssue}". Our team will reach out shortly.`
-      );
-
-      if (TELEGRAM_BOT_TOKEN && adminChatId) {
-        await sendTelegramReply(
-          adminChatId,
-          `🚨 URGENT PRIORITY SUPPORT (${ticketId}):\nName:${finalName}\nEmail: ${finalEmail}\nPhone:${maskPhone(finalPhone)}\nIssue: ${cleanIssue}\nWA:${waStatus}`
-        );
-      }
-
-      const supportReply = `🚨 Priority Support Ticket (${ticketId}) has been created and escalated to Sai Uday's team immediately (${waStatus}).`;
-      if (isTelegramWebhook) await sendTelegramReply(incomingTelegramChatId, supportReply);
-
-      return new Response(
-        JSON.stringify({ output: supportReply, reply: supportReply, status: `escalated (${waStatus})`, ok: true }), { status: 200, headers: securityHeaders } ); }  // CORE FLOW: PLACE_ORDER & LOG_LEAD_OR_MEETING (With Google Calendar + Dual Sheet/DB Sync) let actionSummary = ''; let finalUserReply = aiDecision.reply;  if (aiDecision.action === 'PLACE_ORDER' \vert{}\vert{} aiDecision.action === 'LOG_LEAD_OR_MEETING') { const isOrder = aiDecision.action === 'PLACE_ORDER'; const targetSheet = isOrder ? 'Sheet2' : 'Sheet1'; const orderId = `ORD-2026-${Math.floor(100 + Math.random() * 900)}`;
-      const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      const istMeetingTime =
-        aiDecision.meetingReadableTime?.trim() ||
-        new Date().toLocaleString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }) + ' IST';
-      const cleanProduct = sanitizeInput(aiDecision.productService || aiDecision.details || 'General Inquiry', 200);
-      const cleanQty = String(aiDecision.quantity || '1').replace(/[^0-9]/g, '') || '1';
-      const cleanAmount = String(aiDecision.amount || '15000').replace(/[^0-9]/g, '') || '15000';
-      const cleanDetails = sanitizeInput(aiDecision.details || cleanProduct, 300);
-
-      // 1. Save to Neon PostgreSQL
-      let dbStatus = 'Postgres Skipped';
-      if (sql) {
-        try {
-          await sql`
-            INSERT INTO apexdesk_records (
-              order_id, action_type, customer_name, email, phone,
-              product_service, quantity, amount, payment_status, details
+    const finalName = sanitizeInput(aiDecision.extractedName || formName || 'Website Lead', 100);
+    const finalEmail = sanitizeInput(aiDecision.extractedEmail || formEmail || 'saiuday8161@gmail.com', 150);
+    const rawDigits = String(aiDecision.extractedPhone || formPhone || '').replace(/\D/g, '');
+    const finalPhone = rawDigits.length >= 10 ? rawDigits.slice(-12)
