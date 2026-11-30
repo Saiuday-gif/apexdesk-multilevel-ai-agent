@@ -175,7 +175,10 @@ export default function App() {
         text: replyText,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         channel: selectedChannel,
-        statusTag: record?.status && record.status !== "success" && record.status !== "greeting" ? record.status : undefined,
+        statusTag:
+          record?.status && record.status !== "success" && record.status !== "greeting"
+            ? String(record.status)
+            : undefined,
       };
 
       setMessages((prev) => [...prev, newAgentMsg]);
