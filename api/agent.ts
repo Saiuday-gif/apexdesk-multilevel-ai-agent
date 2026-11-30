@@ -47,6 +47,7 @@ async function callAppsScript(url: string, payload: Record<string, string>): Pro
   try {
     const res = await fetch(url, {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
@@ -155,6 +156,29 @@ export default async function handler(req: Request) {
       return new Response(JSON.stringify({ output: welcome, reply: welcome, status: 'greeting', ok: true }), { status: 200, headers });
     }
 
+    const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
+    if (sql) {
+      await sql`CREATE TABLE IF NOT EXISTS apexdesk_records (id SERIAL PRIMARY KEY, order_id VARCHAR(50) UNIQUE, action_type VARCHAR(50), customer_name VARCHAR(150), email VARCHAR(150), phone VARCHAR(50), product_service TEXT, quantity VARCHAR(20), amount VARCHAR(30), payment_status VARCHAR(50) DEFAULT 'Pending', details TEXT, record_date VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
+    }
+
+    // DIRECT SHEET CLEAR HANDLER (KEEPS ROW 1 HEADERS INTACT)
+    if (/clear|empty|delete all|remove all/i.test(userMessage) && /sheet1|sheet2|orders|rows|data|below/i.test(userMessage)) {
+      const hasS1 = /sheet1/i.test(userMessage);
+      const hasS2 = /sheet2|order/i.test(userMessage);
+      const targetSheet = hasS1 && !hasS2 ? 'SHEET1' : hasS2 && !hasS1 ? 'SHEET2' : 'ALL';
+
+      if (sql) {
+        if (targetSheet === 'SHEET1') await sql`DELETE FROM apexdesk_records WHERE action_type = 'LOG_LEAD_OR_MEETING'`;
+        else if (targetSheet === 'SHEET2') await sql`DELETE FROM apexdesk_records WHERE action_type = 'PLACE_ORDER'`;
+        else await sql`DELETE FROM apexdesk_records`;
+      }
+
+      const clrSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, { action: 'CLEAR_SHEET', targetSheet });
+      const out = `🗑️ Successfully cleared data rows below headers (${clrSt}).`;
+      if (isTg) await sendTg(tgChatId, out);
+      return new Response(JSON.stringify({ output: out, reply: out, status: clrSt, ok: true }), { status: 200, headers });
+    }
+
     if (!GROQ_API_KEY) {
       return new Response(JSON.stringify({ output: 'GROQ_API_KEY missing.', reply: 'GROQ_API_KEY missing.' }), { status: 200, headers });
     }
@@ -213,11 +237,6 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
     const finalPhone = digits.length >= 10 ? digits.slice(-12) : 'Not Provided';
     const targetWa = finalPhone !== 'Not Provided' ? (finalPhone.startsWith('91') ? finalPhone : `91${finalPhone.slice(-10)}`) : ADMIN_WHATSAPP;
     const adminTgId = TELEGRAM_CHAT_ID || tgChatId;
-    const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
-
-    if (sql) {
-      await sql`CREATE TABLE IF NOT EXISTS apexdesk_records (id SERIAL PRIMARY KEY, order_id VARCHAR(50) UNIQUE, action_type VARCHAR(50), customer_name VARCHAR(150), email VARCHAR(150), phone VARCHAR(50), product_service TEXT, quantity VARCHAR(20), amount VARCHAR(30), payment_status VARCHAR(50) DEFAULT 'Pending', details TEXT, record_date VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
-    }
 
     if (action === 'SEND_MESSAGE') {
       const reqCh = Array.isArray(ai.targetChannels) ? ai.targetChannels.map((c) => String(c).toUpperCase()) : [];
