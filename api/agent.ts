@@ -5,6 +5,7 @@ export const config = {
 };
 
 const INTERVIEW_ZOOM_LINK = 'https://zoom.us/j/79375528411';
+const SIGNATURE = 'Regards,\nApexDesk AI Team (Developed by Sai Uday)';
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
 
 function isRateLimited(ip: string): boolean {
@@ -31,6 +32,12 @@ function maskPhone(phone: string): string {
 
 function shouldIncludeZoom(text: string): boolean {
   return /\bzoom\b/i.test(text);
+}
+
+function appendSignature(text: string): string {
+  const clean = text.trim();
+  if (/regards,\s*apexdesk ai team/i.test(clean)) return clean;
+  return `${clean}\n\n${SIGNATURE}`;
 }
 
 function buildCalLink(title: string, details: string, isoStart?: string, zoomUrl?: string): string {
@@ -241,7 +248,8 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
     if (action === 'SEND_MESSAGE') {
       const reqCh = Array.isArray(ai.targetChannels) ? ai.targetChannels.map((c) => String(c).toUpperCase()) : [];
       const channels = reqCh.length > 0 ? reqCh : ['EMAIL', 'WHATSAPP', 'TELEGRAM'];
-      const bodyText = String(ai.messageContent || ai.reply || userMessage).trim();
+      const rawBody = String(ai.messageContent || ai.reply || userMessage).trim();
+      const bodyText = appendSignature(rawBody);
       const subjText = cleanStr(ai.emailSubject || 'ApexDesk AI Message', 180);
       const logs: string[] = [];
 
@@ -275,8 +283,8 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       if (rows.length > 0) {
         const r = rows[0];
         const out = `📦 Live Order (${r.order_id}): ${r.product_service} (Qty: ${r.quantity}) — ₹${r.amount} | Status: ${r.payment_status} (${r.record_date})`;
-        const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, out);
-        if (isTg) await sendTg(tgChatId, out);
+        const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(out));
+        if (isTg) await sendTg(tgChatId, appendSignature(out));
         return new Response(JSON.stringify({ output: out, reply: out, status: wa, ok: true }), { status: 200, headers });
       }
       const noOrd = 'No orders found for your account yet.';
@@ -304,9 +312,9 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
         zoomLink: includeZoom ? INTERVIEW_ZOOM_LINK : '',
         startTime: String(ai.meetingIsoStart || ''),
       });
-      const waText = includeZoom ? `📅 Appointment ${st} (${cal})\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}` : `📅 Appointment ${st} (${cal})`;
-      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, waText);
-      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `📅 Meeting ${st}: ${finalName} | ${cal}`);
+      const waRaw = includeZoom ? `📅 Appointment ${st} (${cal})\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}` : `📅 Appointment ${st} (${cal})`;
+      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(waRaw));
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, appendSignature(`📅 Meeting ${st}: ${finalName} | ${cal}`));
       const out = includeZoom ? `✅ Appointment updated to "${st}" (${cal} | ${wa}).\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}` : `✅ Appointment updated to "${st}" (${cal} | ${wa}).`;
       if (isTg) await sendTg(tgChatId, out);
       return new Response(JSON.stringify({ output: out, reply: out, status: `${cal} | ${wa}`, ok: true }), { status: 200, headers });
@@ -327,8 +335,8 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       if (sql) {
         await sql`INSERT INTO apexdesk_records (order_id, action_type, customer_name, email, phone, product_service, quantity, amount, payment_status, details, record_date) VALUES (${tkt}, 'PRIORITY_SUPPORT', ${finalName}, ${finalEmail}, ${finalPhone}, 'Priority Support', '1', '0', 'Escalated', ${iss}, ${dt})`;
       }
-      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, `🚨 Priority Ticket (${tkt}) escalated: ${iss}`);
-      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `🚨 PRIORITY (${tkt}): ${finalName} (${maskPhone(finalPhone)}) - ${iss}`);
+      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(`🚨 Priority Ticket (${tkt}) escalated: ${iss}`));
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, appendSignature(`🚨 PRIORITY (${tkt}): ${finalName} (${maskPhone(finalPhone)}) - ${iss}`));
       const out = `🚨 Priority Support Ticket (${tkt}) created and escalated immediately (${wa}).`;
       if (isTg) await sendTg(tgChatId, out);
       return new Response(JSON.stringify({ output: out, reply: out, status: wa, ok: true }), { status: 200, headers });
@@ -390,13 +398,15 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
           : `${finalReply}\n\n📅 Calendar: ${scriptSt}\n🔗 Add Link: ${calUrl}`;
       }
 
-      const waMsg = isOrder
+      const waRaw = isOrder
         ? `✅ *ApexDesk Order (${ordId})*\nHi ${finalName}, ${prod} (Qty: ${qty}) - ₹${amt}`
         : includeZoom
           ? `✅ *ApexDesk Zoom Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}\n📅 Calendar: ${calUrl}`
           : `✅ *ApexDesk Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n📅 Calendar: ${calUrl}`;
-      const waSt = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, waMsg);
-      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${scriptSt} | ${waSt}`);
+      const waSt = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(waRaw));
+      if (TELEGRAM_BOT_TOKEN && adminTgId) {
+        await sendTg(adminTgId, appendSignature(`New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${scriptSt} | ${waSt}`));
+      }
       statusTag = `${dbSt} | ${scriptSt} | ${waSt}`;
     }
 
