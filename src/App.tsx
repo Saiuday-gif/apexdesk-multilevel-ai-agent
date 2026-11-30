@@ -23,6 +23,9 @@ export default function App() {
   const [isTrialActive, setIsTrialActive] = useState<boolean>(false);
   const [expiryDateStr, setExpiryDateStr] = useState<string>("");
 
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(false);
+  const [showTermsModal, setShowTermsModal] = useState<boolean>(false);
+
   const [selectedChannel, setSelectedChannel] = useState<string>("WhatsApp");
   const [clientName, setClientName] = useState<string>("");
   const [clientPhone, setClientPhone] = useState<string>("");
@@ -77,15 +80,24 @@ export default function App() {
 
   useEffect(() => {
     const savedLastUser = localStorage.getItem("apexdesk_last_email");
+    const savedTerms = localStorage.getItem("apexdesk_terms_accepted");
+    if (savedTerms === "true") {
+      setTermsAccepted(true);
+    }
     if (savedLastUser) {
       setEmail(savedLastUser);
       evaluateTrialStatus(savedLastUser);
     }
   }, []);
 
+  const handleTermsChange = (checked: boolean) => {
+    setTermsAccepted(checked);
+    localStorage.setItem("apexdesk_terms_accepted", checked ? "true" : "false");
+  };
+
   const handleActivateTrial = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!email.trim() || !termsAccepted) return;
     localStorage.setItem("apexdesk_last_email", email.trim().toLowerCase());
     evaluateTrialStatus(email);
   };
@@ -199,9 +211,30 @@ export default function App() {
                 placeholder="owner@business.com"
                 className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"
               />
+
+              <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => handleTermsChange(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-indigo-600 cursor-pointer"
+                />
+                <span>
+                  I agree to the{" "}
+                  <button
+                    type="button"
+                    onClick={() => setShowTermsModal(true)}
+                    className="text-indigo-400 underline hover:text-indigo-300"
+                  >
+                    Terms & Conditions, Privacy & Refund Policy
+                  </button>
+                </span>
+              </label>
+
               <button
                 type="submit"
-                className="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition"
+                disabled={!termsAccepted}
+                className="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:cursor-not-allowed text-sm font-semibold text-white transition"
               >
                 {activeEmail ? "Switch / Check Trial" : "Start 7-Day Free Trial"}
               </button>
@@ -263,27 +296,56 @@ export default function App() {
               Commercial Plans
             </h3>
             <a
-              href={RAZORPAY_MONTHLY_LINK}
+              href={termsAccepted ? RAZORPAY_MONTHLY_LINK : undefined}
+              onClick={(e) => {
+                if (!termsAccepted) {
+                  e.preventDefault();
+                  setShowTermsModal(true);
+                }
+              }}
               target="_blank"
               rel="noopener noreferrer"
-              className="block w-full text-center py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition"
+              className={`block w-full text-center py-2.5 px-4 rounded-lg text-sm font-semibold text-white transition ${
+                termsAccepted
+                  ? "bg-emerald-600 hover:bg-emerald-500"
+                  : "bg-slate-700 cursor-pointer opacity-75"
+              }`}
             >
               Monthly Plan — ₹999/mo
             </a>
             <a
-              href={RAZORPAY_ONETIME_LINK}
+              href={termsAccepted ? RAZORPAY_ONETIME_LINK : undefined}
+              onClick={(e) => {
+                if (!termsAccepted) {
+                  e.preventDefault();
+                  setShowTermsModal(true);
+                }
+              }}
               target="_blank"
               rel="noopener noreferrer"
-              className="block w-full text-center py-2.5 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-semibold text-white transition"
+              className={`block w-full text-center py-2.5 px-4 rounded-lg border text-sm font-semibold text-white transition ${
+                termsAccepted
+                  ? "bg-slate-800 hover:bg-slate-700 border-slate-600"
+                  : "bg-slate-800/60 border-slate-700 cursor-pointer opacity-75"
+              }`}
             >
               Full App License — ₹20,000
             </a>
           </div>
         </div>
 
-        <p className="text-xs text-slate-500 mt-8">
-          ApexDesk AI • Multi-Channel Automation
-        </p>
+        <div className="mt-8 space-y-1">
+          <button
+            type="button"
+            onClick={() => setShowTermsModal(true)}
+            className="text-xs text-indigo-400 hover:text-indigo-300 underline block"
+          >
+            Terms, Privacy & Refund Policy
+          </button>
+          <p className="text-xs text-slate-500">
+            ApexDesk AI • Multi-Channel Automation
+          </p>
+        </div>
       </aside>
 
       <main className="flex-1 p-6 md:p-10 max-w-6xl mx-auto w-full">
@@ -308,7 +370,7 @@ export default function App() {
               Activate Your 7-Day Free Trial
             </h2>
             <p className="text-slate-400 text-sm max-w-lg mx-auto">
-              Enter your business email in the left sidebar to test live order logging in Google Sheets, appointment scheduling, lead capture, and Gmail confirmations.
+              Enter your business email in the left sidebar and accept the Terms & Conditions to test live order logging in Google Sheets, appointment scheduling, lead capture, and Gmail confirmations.
             </p>
           </div>
         ) : !isTrialActive ? (
@@ -321,7 +383,13 @@ export default function App() {
             </p>
             <div className="flex flex-wrap justify-center gap-4 pt-2">
               <a
-                href={RAZORPAY_MONTHLY_LINK}
+                href={termsAccepted ? RAZORPAY_MONTHLY_LINK : undefined}
+                onClick={(e) => {
+                  if (!termsAccepted) {
+                    e.preventDefault();
+                    setShowTermsModal(true);
+                  }
+                }}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="py-2.5 px-6 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white"
@@ -329,7 +397,13 @@ export default function App() {
                 Subscribe — ₹999/month
               </a>
               <a
-                href={RAZORPAY_ONETIME_LINK}
+                href={termsAccepted ? RAZORPAY_ONETIME_LINK : undefined}
+                onClick={(e) => {
+                  if (!termsAccepted) {
+                    e.preventDefault();
+                    setShowTermsModal(true);
+                  }
+                }}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="py-2.5 px-6 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white"
@@ -511,6 +585,53 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {showTermsModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 text-slate-100 max-h-[85vh] overflow-y-auto shadow-2xl">
+            <h3 className="text-lg font-bold text-indigo-400 mb-3">
+              ApexDesk AI — Terms, Privacy & Refund Policy
+            </h3>
+            <ul className="list-disc pl-5 space-y-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
+              <li>
+                <strong className="text-white">Service Scope:</strong> ApexDesk AI provides automated lead capture, order processing, appointment scheduling, and multi-channel notifications across Web, WhatsApp, Telegram, and Gmail.
+              </li>
+              <li>
+                <strong className="text-white">Data Privacy & Security:</strong> Contact details (Name, Phone, Email) submitted during interactions are stored securely in Neon PostgreSQL and Google Sheets strictly for service fulfillment. Phone numbers are masked in administrative alerts.
+              </li>
+              <li>
+                <strong className="text-white">Acceptable Use:</strong> Users agree not to use the platform for unsolicited spam messages or violate WhatsApp/Telegram messaging policies.
+              </li>
+              <li>
+                <strong className="text-white">Subscriptions & Refunds:</strong> A 7-day free trial is provided per business email. Commercial Monthly (₹999/mo) and Full App License (₹20,000) plans are activated upon payment verification via Razorpay and are non-refundable once activated unless a verified technical fault prevents service delivery.
+              </li>
+              <li>
+                <strong className="text-white">Support Contact:</strong> For billing or technical support, contact{" "}
+                <span className="text-indigo-400">saiuday8161@gmail.com</span>.
+              </li>
+            </ul>
+            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleTermsChange(true);
+                  setShowTermsModal(false);
+                }}
+                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition"
+              >
+                Accept & Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
