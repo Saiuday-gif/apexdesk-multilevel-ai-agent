@@ -26,7 +26,15 @@ function cleanStr(val: unknown, maxLen = 1500): string {
 
 function maskPhone(phone: string): string {
   if (!phone || phone === 'Not Provided' || phone.length < 4) return 'Not Provided';
-  return `******${phone.slice(-4)}`; }  function buildCalLink(title: string, details: string, isoStart?: string): string { let start = isoStart ? new Date(isoStart) : new Date(Date.now() + 86400000); if (isNaN(start.getTime())) start = new Date(Date.now() + 86400000); const end = new Date(start.getTime() + 1800000); const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'; return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${fmt(start)}/${fmt(end)}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(DEFAULT_ZOOM_LINK)}`;
+  return `******${phone.slice(-4)}`;
+}
+
+function buildCalLink(title: string, details: string, isoStart?: string): string {
+  let start = isoStart ? new Date(isoStart) : new Date(Date.now() + 86400000);
+  if (isNaN(start.getTime())) start = new Date(Date.now() + 86400000);
+  const end = new Date(start.getTime() + 1800000);
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${fmt(start)}/${fmt(end)}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(DEFAULT_ZOOM_LINK)}`;
 }
 
 async function callAppsScript(url: string, payload: Record<string, string>): Promise<string> {
@@ -48,13 +56,17 @@ async function callAppsScript(url: string, payload: Record<string, string>): Pro
 async function sendWhatsApp(token: string, phoneId: string, to: string, body: string): Promise<string> {
   if (!token || !phoneId || !to) return 'WhatsApp Skipped';
   try {
-    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    const res = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body } }),
     });
     if (res.ok) return 'WhatsApp Sent';
 
     const errJson = (await res.json().catch(() => ({}))) as { error?: { code?: number } };
-    const tplRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    const tplRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',
         to,
@@ -117,7 +129,30 @@ export default async function handler(req: Request) {
 
     const sendTg = async (chatId: string, text: string) => {
       if (!TELEGRAM_BOT_TOKEN || !chatId) return;
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text }), }); };  if (!userMessage) { return new Response(JSON.stringify({ output: 'Please enter a message.', reply: 'Please enter a message.' }), { status: 200, headers }); }  const greetCheck = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim(); if (['hi', 'hello', 'hey', 'hii', 'namaste', 'start', 'good morning', 'good afternoon', 'good evening'].includes(greetCheck)) { const welcome = 'Welcome to ApexDesk AI! Ask me to send Emails, WhatsApp, or Telegram messages (individually or all together), place/track orders, schedule Google Calendar & Zoom meetings, view booking history, or escalate priority support.'; if (isTg) await sendTg(tgChatId, welcome); return new Response(JSON.stringify({ output: welcome, reply: welcome, status: 'greeting', ok: true }), { status: 200, headers }); }  if (!GROQ_API_KEY) { return new Response(JSON.stringify({ output: 'GROQ_API_KEY missing.', reply: 'GROQ_API_KEY missing.' }), { status: 200, headers }); }  let model = 'llama-3.1-8b-instant'; const mRes = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${GROQ_API_KEY}` } });
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text }),
+      });
+    };
+
+    if (!userMessage) {
+      return new Response(JSON.stringify({ output: 'Please enter a message.', reply: 'Please enter a message.' }), { status: 200, headers });
+    }
+
+    const greetCheck = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim();
+    if (['hi', 'hello', 'hey', 'hii', 'namaste', 'start', 'good morning', 'good afternoon', 'good evening'].includes(greetCheck)) {
+      const welcome = 'Welcome to ApexDesk AI! Ask me to send Emails, WhatsApp, or Telegram messages (individually or all together), place/track orders, schedule Google Calendar & Zoom meetings, view booking history, or escalate priority support.';
+      if (isTg) await sendTg(tgChatId, welcome);
+      return new Response(JSON.stringify({ output: welcome, reply: welcome, status: 'greeting', ok: true }), { status: 200, headers });
+    }
+
+    if (!GROQ_API_KEY) {
+      return new Response(JSON.stringify({ output: 'GROQ_API_KEY missing.', reply: 'GROQ_API_KEY missing.' }), { status: 200, headers });
+    }
+
+    let model = 'llama-3.1-8b-instant';
+    const mRes = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${GROQ_API_KEY}` } });
     if (mRes.ok) {
       const mJson = (await mRes.json()) as { data?: Array<{ id: string }> };
       const found = (mJson.data || []).map((m) => m.id).find((id) => (id.includes('llama') || id.includes('qwen') || id.includes('gemma')) && !id.includes('whisper') && !id.includes('guard') && !id.includes('tts') && !id.includes('vision'));
@@ -128,4 +163,215 @@ export default async function handler(req: Request) {
     const systemPrompt = `You are ApexDesk AI, designed, architected, and built by Sai Uday (Somidi Sai Uday). Current IST: ${istNow}. Default Zoom Link: ${DEFAULT_ZOOM_LINK}.
 IDENTITY: If asked who designed/built you, credit Sai Uday (Somidi Sai Uday). If asked about Sai Uday, answer naturally and warmly highlighting his AI and Full-Stack engineering expertise.
 ACTIONS (Return JSON only):
-- "SEND_MESSAGE": User asks to write/draft AND send/forward a message/
+- "SEND_MESSAGE": User asks to write/draft AND send/forward a message/email to Email, WhatsApp, Telegram, or all three. Set "targetChannels" array from ["EMAIL","WHATSAPP","TELEGRAM"], "emailSubject", and full clean text in "messageContent".
+- "PLACE_ORDER": User explicitly places a new order.
+- "CHECK_ORDER": User checks latest order status.
+- "LOG_LEAD_OR_MEETING": User schedules a new appointment/meeting/demo.
+- "CANCEL_OR_RESCHEDULE_MEETING": User cancels or reschedules a meeting.
+- "GET_HISTORY": User views past orders/bookings.
+- "PRIORITY_SUPPORT": User asks for urgent human support.
+- "CHAT": All other general questions or draft-only requests.
+JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"","extractedName":"","extractedEmail":"","extractedPhone":"","productService":"","quantity":"1","amount":"15000","meetingIsoStart":"","meetingReadableTime":"","details":"","reply":""}`;
+
+    const gRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${GROQ_API_KEY}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `Message: ${userMessage}\nContext - Name: ${formName}, Email: ${formEmail}, Phone: ${formPhone}` },
+        ],
+        response_format: { type: 'json_object' },
+        max_tokens: 2048,
+        temperature: 0.2,
+      }),
+    });
+
+    const gJson = (await gRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const rawAi = gJson.choices?.[0]?.message?.content;
+    if (!gRes.ok || !rawAi) {
+      const errOut = 'AI service is busy. Please try again.';
+      if (isTg) await sendTg(tgChatId, errOut);
+      return new Response(JSON.stringify({ output: errOut, reply: errOut }), { status: 200, headers });
+    }
+
+    const ai = JSON.parse(rawAi) as Record<string, unknown>;
+    const action = String(ai.action || 'CHAT');
+    const finalName = cleanStr(ai.extractedName || formName || 'Website Lead', 100);
+    const finalEmail = cleanStr(ai.extractedEmail || formEmail || 'saiuday8161@gmail.com', 150);
+    const digits = String(ai.extractedPhone || formPhone || '').replace(/\D/g, '');
+    const finalPhone = digits.length >= 10 ? digits.slice(-12) : 'Not Provided';
+    const targetWa = finalPhone !== 'Not Provided' ? (finalPhone.startsWith('91') ? finalPhone : `91${finalPhone.slice(-10)}`) : ADMIN_WHATSAPP;
+    const adminTgId = TELEGRAM_CHAT_ID || tgChatId;
+    const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
+
+    if (sql) {
+      await sql`CREATE TABLE IF NOT EXISTS apexdesk_records (id SERIAL PRIMARY KEY, order_id VARCHAR(50) UNIQUE, action_type VARCHAR(50), customer_name VARCHAR(150), email VARCHAR(150), phone VARCHAR(50), product_service TEXT, quantity VARCHAR(20), amount VARCHAR(30), payment_status VARCHAR(50) DEFAULT 'Pending', details TEXT, record_date VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
+    }
+
+    if (action === 'SEND_MESSAGE') {
+      const reqCh = Array.isArray(ai.targetChannels) ? ai.targetChannels.map((c) => String(c).toUpperCase()) : [];
+      const channels = reqCh.length > 0 ? reqCh : ['EMAIL', 'WHATSAPP', 'TELEGRAM'];
+      const bodyText = String(ai.messageContent || ai.reply || userMessage).trim();
+      const subjText = cleanStr(ai.emailSubject || 'ApexDesk AI Message', 180);
+      const logs: string[] = [];
+
+      if (channels.includes('EMAIL')) {
+        const eStatus = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, { action: 'SEND_EMAIL', email: finalEmail, subject: subjText, body: bodyText });
+        logs.push(`${eStatus} (${finalEmail})`);
+      }
+      if (channels.includes('WHATSAPP')) {
+        logs.push(await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, `📩 *ApexDesk AI*\n\n${bodyText}`));
+      }
+      if (channels.includes('TELEGRAM')) {
+        if (TELEGRAM_BOT_TOKEN && adminTgId) {
+          await sendTg(adminTgId, `📩 ApexDesk AI:\n\n${bodyText}`);
+          logs.push('Telegram Sent');
+        } else {
+          logs.push('Telegram Skipped');
+        }
+      }
+
+      const out = `✅ Delivered (${logs.join(' | ')})\n\n---\n${bodyText}`;
+      if (isTg && !channels.includes('TELEGRAM')) await sendTg(tgChatId, out);
+      return new Response(JSON.stringify({ output: out, reply: out, status: logs.join(' | '), ok: true }), { status: 200, headers });
+    }
+
+    if (action === 'CHECK_ORDER') {
+      if (!sql) return new Response(JSON.stringify({ output: 'Database unavailable.', reply: 'Database unavailable.' }), { status: 200, headers });
+      const rows = (finalPhone !== 'Not Provided'
+        ? await sql`SELECT order_id, customer_name, product_service, quantity, amount, payment_status, record_date FROM apexdesk_records WHERE action_type = 'PLACE_ORDER' AND (phone = ${finalPhone} OR email = ${finalEmail}) ORDER BY created_at DESC LIMIT 1`
+        : await sql`SELECT order_id, customer_name, product_service, quantity, amount, payment_status, record_date FROM apexdesk_records WHERE action_type = 'PLACE_ORDER' AND email = ${finalEmail} ORDER BY created_at DESC LIMIT 1`) as Array<Record<string, string>>;
+
+      if (rows.length > 0) {
+        const r = rows[0];
+        const out = `📦 Live Order (${r.order_id}): ${r.product_service} (Qty: ${r.quantity}) — ₹${r.amount} | Status: ${r.payment_status} (${r.record_date})`;
+        const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, out);
+        if (isTg) await sendTg(tgChatId, out);
+        return new Response(JSON.stringify({ output: out, reply: out, status: wa, ok: true }), { status: 200, headers });
+      }
+      const noOrd = 'No orders found for your account yet.';
+      if (isTg) await sendTg(tgChatId, noOrd);
+      return new Response(JSON.stringify({ output: noOrd, reply: noOrd, ok: true }), { status: 200, headers });
+    }
+
+    if (action === 'CANCEL_OR_RESCHEDULE_MEETING') {
+      const isCancel = /cancel/i.test(userMessage);
+      const upd = cleanStr(ai.meetingReadableTime || ai.details || userMessage, 250);
+      const st = isCancel ? 'Cancelled' : `Rescheduled: ${upd}`;
+      if (sql) {
+        await sql`UPDATE apexdesk_records SET payment_status = ${st}, details = ${upd} WHERE id = (SELECT id FROM apexdesk_records WHERE action_type = 'LOG_LEAD_OR_MEETING' AND (email = ${finalEmail} OR phone = ${finalPhone}) ORDER BY created_at DESC LIMIT 1)`;
+      }
+      const cal = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+        action: isCancel ? 'CANCEL' : 'BOOK',
+        clientName: finalName,
+        phone: finalPhone,
+        email: finalEmail,
+        meetingTime: upd,
+        title: `ApexDesk Meeting - ${finalName}`,
+        description: `${upd} | Zoom: ${DEFAULT_ZOOM_LINK}`,
+        startTime: String(ai.meetingIsoStart || ''),
+      });
+      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, `📅 Appointment ${st} (${cal})\n🎥 Zoom Link: ${DEFAULT_ZOOM_LINK}`);
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `📅 Meeting ${st}: ${finalName} | ${cal} | Zoom: ${DEFAULT_ZOOM_LINK}`);
+      const out = `✅ Appointment updated to "${st}" (${cal} | ${wa}).\n🎥 Zoom Meeting Link: ${DEFAULT_ZOOM_LINK}`;
+      if (isTg) await sendTg(tgChatId, out);
+      return new Response(JSON.stringify({ output: out, reply: out, status: `${cal} | ${wa}`, ok: true }), { status: 200, headers });
+    }
+
+    if (action === 'GET_HISTORY') {
+      if (!sql) return new Response(JSON.stringify({ output: 'Database unavailable.', reply: 'Database unavailable.' }), { status: 200, headers });
+      const recs = (await sql`SELECT order_id, product_service, payment_status, record_date FROM apexdesk_records WHERE email = ${finalEmail} OR (phone = ${finalPhone} AND phone != 'Not Provided') ORDER BY created_at DESC LIMIT 5`) as Array<Record<string, string>>;
+      const out = recs.length > 0 ? '📜 Recent Records:\n' + recs.map((r, i) => `${i + 1}. [${r.order_id}] ${r.product_service} — ${r.payment_status} (${r.record_date})`).join('\n') : 'No past records found.';
+      if (isTg) await sendTg(tgChatId, out);
+      return new Response(JSON.stringify({ output: out, reply: out, ok: true }), { status: 200, headers });
+    }
+
+    if (action === 'PRIORITY_SUPPORT') {
+      const tkt = `TKT-2026-${Math.floor(100 + Math.random() * 900)}`;
+      const dt = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const iss = cleanStr(ai.details || userMessage, 300);
+      if (sql) {
+        await sql`INSERT INTO apexdesk_records (order_id, action_type, customer_name, email, phone, product_service, quantity, amount, payment_status, details, record_date) VALUES (${tkt}, 'PRIORITY_SUPPORT', ${finalName}, ${finalEmail}, ${finalPhone}, 'Priority Support', '1', '0', 'Escalated', ${iss}, ${dt})`;
+      }
+      const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, `🚨 Priority Ticket (${tkt}) escalated: ${iss}`);
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `🚨 PRIORITY (${tkt}): ${finalName} (${maskPhone(finalPhone)}) - ${iss}`);
+      const out = `🚨 Priority Support Ticket (${tkt}) created and escalated immediately (${wa}).`;
+      if (isTg) await sendTg(tgChatId, out);
+      return new Response(JSON.stringify({ output: out, reply: out, status: wa, ok: true }), { status: 200, headers });
+    }
+
+    let finalReply = String(ai.reply || 'How can I assist you?');
+    let statusTag = 'success';
+
+    if (action === 'PLACE_ORDER' || action === 'LOG_LEAD_OR_MEETING') {
+      const isOrder = action === 'PLACE_ORDER';
+      const sheet = isOrder ? 'Sheet2' : 'Sheet1';
+      const ordId = `ORD-2026-${Math.floor(100 + Math.random() * 900)}`;
+      const dt = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const mTime = String(ai.meetingReadableTime || '').trim() || new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST';
+      const prod = cleanStr(ai.productService || ai.details || 'General Inquiry', 200);
+      const qty = String(ai.quantity || '1').replace(/[^0-9]/g, '') || '1';
+      const amt = String(ai.amount || '15000').replace(/[^0-9]/g, '') || '15000';
+      const det = cleanStr(ai.details || prod, 300);
+
+      let dbSt = 'DB Skipped';
+      if (sql) {
+        try {
+          await sql`INSERT INTO apexdesk_records (order_id, action_type, customer_name, email, phone, product_service, quantity, amount, payment_status, details, record_date) VALUES (${ordId}, ${action}, ${finalName}, ${finalEmail}, ${finalPhone}, ${prod}, ${qty}, ${amt}, 'Confirmed', ${det}, ${dt})`;
+          dbSt = 'DB Saved';
+        } catch {
+          dbSt = 'DB Error';
+        }
+      }
+
+      let calSt = '';
+      let calUrl = '';
+      if (isOrder) {
+        calSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+          action: 'PLACE_ORDER',
+          orderId: ordId,
+          clientName: finalName,
+          phone: finalPhone,
+          productService: prod,
+          quantity: qty,
+          amount: amt,
+          date: dt,
+        });
+      } else {
+        calUrl = buildCalLink(`ApexDesk Meeting: ${finalName}`, `${ordId} | ${det} | Zoom: ${DEFAULT_ZOOM_LINK}`, String(ai.meetingIsoStart || ''));
+        calSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+          action: 'BOOK',
+          clientName: finalName,
+          phone: finalPhone,
+          email: finalEmail,
+          meetingTime: mTime,
+          title: `ApexDesk Meeting: ${finalName}`,
+          description: `${det} | Zoom: ${DEFAULT_ZOOM_LINK}`,
+          startTime: String(ai.meetingIsoStart || ''),
+        });
+        finalReply = `${finalReply}\n\n📅 Calendar & Sheet: ${calSt}\n🎥 Zoom Meeting Link: ${DEFAULT_ZOOM_LINK}\n🔗 Add Link: ${calUrl}`;
+      }
+
+      if (SHEETDB_API_URL) {
+        const row = isOrder
+          ? { Order_ID: ordId, Customer_Name: finalName, Phone: finalPhone, Product_Service: prod, Quantity: qty, Amount: amt, Payment_Status: 'Confirmed', Date: dt }
+          : { Name: finalName, Email: finalEmail, Phone: finalPhone, Requirement: `${det} | Zoom: ${DEFAULT_ZOOM_LINK}`, Meeting_Date_Time: mTime, Status: 'Confirmed' };
+        await fetch(`${SHEETDB_API_URL}?sheet=${sheet}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [row] }) }).catch(() => null);
+      }
+
+      const waMsg = isOrder
+        ? `✅ *ApexDesk Order (${ordId})*\nHi ${finalName}, ${prod} (Qty: ${qty}) - ₹${amt}`
+        : `✅ *ApexDesk Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n🎥 Zoom Link: ${DEFAULT_ZOOM_LINK}\n📅 Calendar Link: ${calUrl}`;
+      const waSt = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, waMsg);
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `New ${action} (${ordId}): ${finalName} | ${det} | Zoom: ${DEFAULT_ZOOM_LINK} | ${dbSt} | ${calSt} | ${waSt}`);
+      statusTag = `${dbSt} | ${calSt} | ${waSt}`;
+    }
+
+    if (isTg) await sendTg(tgChatId, finalReply);
+    return new Response(JSON.stringify({ output: finalReply, reply: finalReply, status: statusTag, ok: true }), { status: 200, headers });
+  } catch {
+    return new Response(JSON.stringify({ output: 'Unable to process request.', reply: 'Unable to process request.', status: 'error' }), { status: 200, headers });
+  }
+}
