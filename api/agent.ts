@@ -4,6 +4,7 @@ export const config = {
   runtime: 'edge',
 };
 
+const ADMIN_EMAIL = 'saiuday8161@gmail.com';
 const INTERVIEW_ZOOM_LINK = 'https://zoom.us/j/79375528411';
 const SIGNATURE = 'Regards,\nApexDesk AI Team (Developed by Sai Uday)';
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
@@ -38,6 +39,11 @@ function appendSignature(text: string): string {
   const clean = text.trim();
   if (/regards,\s*apexdesk ai team/i.test(clean)) return clean;
   return `${clean}\n\n${SIGNATURE}`;
+}
+
+function isCustomerEmail(email: string): boolean {
+  const clean = email.trim().toLowerCase();
+  return Boolean(clean && clean.includes('@') && clean !== ADMIN_EMAIL.toLowerCase());
 }
 
 function buildCalLink(title: string, details: string, isoStart?: string, zoomUrl?: string): string {
@@ -168,7 +174,7 @@ export default async function handler(req: Request) {
       await sql`CREATE TABLE IF NOT EXISTS apexdesk_records (id SERIAL PRIMARY KEY, order_id VARCHAR(50) UNIQUE, action_type VARCHAR(50), customer_name VARCHAR(150), email VARCHAR(150), phone VARCHAR(50), product_service TEXT, quantity VARCHAR(20), amount VARCHAR(30), payment_status VARCHAR(50) DEFAULT 'Pending', details TEXT, record_date VARCHAR(30), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`;
     }
 
-    // DIRECT SHEET CLEAR HANDLER (KEEPS ROW 1 HEADERS INTACT)
+    // 1. DIRECT SHEET CLEAR HANDLER (KEEPS ROW 1 HEADERS INTACT)
     if (/clear|empty|delete all|remove all/i.test(userMessage) && /sheet1|sheet2|orders|rows|data|below/i.test(userMessage)) {
       const hasS1 = /sheet1/i.test(userMessage);
       const hasS2 = /sheet2|order/i.test(userMessage);
@@ -239,12 +245,15 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
     const ai = JSON.parse(rawAi) as Record<string, unknown>;
     const action = String(ai.action || 'CHAT');
     const finalName = cleanStr(ai.extractedName || formName || 'Website Lead', 100);
-    const finalEmail = cleanStr(ai.extractedEmail || formEmail || 'saiuday8161@gmail.com', 150);
+    // Prioritize email explicitly mentioned in prompt over logged-in formEmail
+    const extractedMail = cleanStr(ai.extractedEmail, 150);
+    const finalEmail = extractedMail && extractedMail.includes('@') ? extractedMail : (formEmail || ADMIN_EMAIL);
     const digits = String(ai.extractedPhone || formPhone || '').replace(/\D/g, '');
     const finalPhone = digits.length >= 10 ? digits.slice(-12) : 'Not Provided';
     const targetWa = finalPhone !== 'Not Provided' ? (finalPhone.startsWith('91') ? finalPhone : `91${finalPhone.slice(-10)}`) : ADMIN_WHATSAPP;
     const adminTgId = TELEGRAM_CHAT_ID || tgChatId;
 
+    // 2. ON-DEMAND MULTI-CHANNEL MESSAGE DISPATCHER
     if (action === 'SEND_MESSAGE') {
       const reqCh = Array.isArray(ai.targetChannels) ? ai.targetChannels.map((c) => String(c).toUpperCase()) : [];
       const channels = reqCh.length > 0 ? reqCh : ['EMAIL', 'WHATSAPP', 'TELEGRAM'];
@@ -274,6 +283,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       return new Response(JSON.stringify({ output: out, reply: out, status: logs.join(' | '), ok: true }), { status: 200, headers });
     }
 
+    // 3. LIVE ORDER TRACKING
     if (action === 'CHECK_ORDER') {
       if (!sql) return new Response(JSON.stringify({ output: 'Database unavailable.', reply: 'Database unavailable.' }), { status: 200, headers });
       const rows = (finalPhone !== 'Not Provided'
@@ -292,6 +302,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       return new Response(JSON.stringify({ output: noOrd, reply: noOrd, ok: true }), { status: 200, headers });
     }
 
+    // 4. CANCEL OR RESCHEDULE MEETING (SMART HYBRID EMAIL FOR CUSTOMERS)
     if (action === 'CANCEL_OR_RESCHEDULE_MEETING') {
       const isCancel = /cancel|delete|remove/i.test(userMessage);
       const upd = cleanStr(ai.meetingReadableTime || ai.details || userMessage, 250);
@@ -312,14 +323,31 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
         zoomLink: includeZoom ? INTERVIEW_ZOOM_LINK : '',
         startTime: String(ai.meetingIsoStart || ''),
       });
+
       const waRaw = includeZoom ? `📅 Appointment ${st} (${cal})\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}` : `📅 Appointment ${st} (${cal})`;
       const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(waRaw));
       if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, appendSignature(`📅 Meeting ${st}: ${finalName} | ${cal}`));
-      const out = includeZoom ? `✅ Appointment updated to "${st}" (${cal} | ${wa}).\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}` : `✅ Appointment updated to "${st}" (${cal} | ${wa}).`;
+
+      let mailStatus = '';
+      if (isCustomerEmail(finalEmail)) {
+        const mBody = appendSignature(`Hi ${finalName},\n\nYour appointment with ApexDesk AI has been updated to: ${st}.${includeZoom ? `\nZoom Link: ${INTERVIEW_ZOOM_LINK}` : ''}`);
+        const mRes = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+          action: 'SEND_EMAIL',
+          email: finalEmail,
+          subject: `ApexDesk Appointment ${isCancel ? 'Cancelled' : 'Rescheduled'}`,
+          body: mBody,
+        });
+        mailStatus = ` | ${mRes} (${finalEmail})`;
+      }
+
+      const out = includeZoom
+        ? `✅ Appointment updated to "${st}" (${cal} | ${wa}${mailStatus}).\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}`
+        : `✅ Appointment updated to "${st}" (${cal} | ${wa}${mailStatus}).`;
       if (isTg) await sendTg(tgChatId, out);
-      return new Response(JSON.stringify({ output: out, reply: out, status: `${cal} | ${wa}`, ok: true }), { status: 200, headers });
+      return new Response(JSON.stringify({ output: out, reply: out, status: `${cal} | ${wa}${mailStatus}`, ok: true }), { status: 200, headers });
     }
 
+    // 5. GET HISTORY
     if (action === 'GET_HISTORY') {
       if (!sql) return new Response(JSON.stringify({ output: 'Database unavailable.', reply: 'Database unavailable.' }), { status: 200, headers });
       const recs = (await sql`SELECT order_id, product_service, payment_status, record_date FROM apexdesk_records WHERE email = ${finalEmail} OR (phone = ${finalPhone} AND phone != 'Not Provided') ORDER BY created_at DESC LIMIT 5`) as Array<Record<string, string>>;
@@ -328,6 +356,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       return new Response(JSON.stringify({ output: out, reply: out, ok: true }), { status: 200, headers });
     }
 
+    // 6. PRIORITY SUPPORT ESCALATION (ALERTS ADMIN ON WHATSAPP, TELEGRAM & EMAIL)
     if (action === 'PRIORITY_SUPPORT') {
       const tkt = `TKT-2026-${Math.floor(100 + Math.random() * 900)}`;
       const dt = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -337,11 +366,18 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       }
       const wa = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(`🚨 Priority Ticket (${tkt}) escalated: ${iss}`));
       if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, appendSignature(`🚨 PRIORITY (${tkt}): ${finalName} (${maskPhone(finalPhone)}) - ${iss}`));
-      const out = `🚨 Priority Support Ticket (${tkt}) created and escalated immediately (${wa}).`;
+      const adminMail = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+        action: 'SEND_EMAIL',
+        email: ADMIN_EMAIL,
+        subject: `🚨 Urgent Priority Ticket (${tkt}) - ${finalName}`,
+        body: appendSignature(`Priority escalation received from ${finalName} (${finalEmail}, ${finalPhone}):\n\nIssue: ${iss}`),
+      });
+      const out = `🚨 Priority Support Ticket (${tkt}) created and escalated immediately (${wa} | ${adminMail}).`;
       if (isTg) await sendTg(tgChatId, out);
-      return new Response(JSON.stringify({ output: out, reply: out, status: wa, ok: true }), { status: 200, headers });
+      return new Response(JSON.stringify({ output: out, reply: out, status: `${wa} | ${adminMail}`, ok: true }), { status: 200, headers });
     }
 
+    // 7. PLACE ORDER OR BOOK MEETING (SMART HYBRID: CUSTOMER EMAIL GETS RECEIPT, ADMIN INBOX PROTECTED)
     let finalReply = String(ai.reply || 'How can I assist you?');
     let statusTag = 'success';
 
@@ -398,6 +434,25 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
           : `${finalReply}\n\n📅 Calendar: ${scriptSt}\n🔗 Add Link: ${calUrl}`;
       }
 
+      // Smart Hybrid Customer Email Dispatch
+      let custMailSt = '';
+      if (isCustomerEmail(finalEmail)) {
+        const custSubj = isOrder
+          ? `ApexDesk Order Confirmed (${ordId})`
+          : `ApexDesk Meeting Confirmed (${ordId})`;
+        const custBody = isOrder
+          ? appendSignature(`Hi ${finalName},\n\nThank you for your order!\n\nOrder ID: ${ordId}\nProduct/Service: ${prod}\nQuantity: ${qty}\nTotal Amount: ₹${amt}\nStatus: Confirmed`)
+          : appendSignature(`Hi ${finalName},\n\nYour meeting with ApexDesk AI is confirmed.\n\nBooking ID: ${ordId}\nDate & Time: ${mTime}\nTopic: ${det}${includeZoom ? `\nZoom Link: ${INTERVIEW_ZOOM_LINK}` : ''}\nAdd to Calendar: ${calUrl}`);
+
+        const mSent = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+          action: 'SEND_EMAIL',
+          email: finalEmail,
+          subject: custSubj,
+          body: custBody,
+        });
+        custMailSt = ` | ${mSent} (${finalEmail})`;
+      }
+
       const waRaw = isOrder
         ? `✅ *ApexDesk Order (${ordId})*\nHi ${finalName}, ${prod} (Qty: ${qty}) - ₹${amt}`
         : includeZoom
@@ -405,9 +460,9 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
           : `✅ *ApexDesk Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n📅 Calendar: ${calUrl}`;
       const waSt = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, appendSignature(waRaw));
       if (TELEGRAM_BOT_TOKEN && adminTgId) {
-        await sendTg(adminTgId, appendSignature(`New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${scriptSt} | ${waSt}`));
+        await sendTg(adminTgId, appendSignature(`New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${scriptSt} | ${waSt}${custMailSt}`));
       }
-      statusTag = `${dbSt} | ${scriptSt} | ${waSt}`;
+      statusTag = `${dbSt} | ${scriptSt} | ${waSt}${custMailSt}`;
     }
 
     if (isTg) await sendTg(tgChatId, finalReply);
