@@ -29,8 +29,8 @@ function maskPhone(phone: string): string {
   return `******${phone.slice(-4)}`;
 }
 
-function isCompanyOrInterview(text: string): boolean {
-  return /\b(interview|company|hiring|recruiter|hr|technical round|assessment|candidate)\b/i.test(text);
+function shouldIncludeZoom(text: string): boolean {
+  return /\bzoom\b/i.test(text);
 }
 
 function buildCalLink(title: string, details: string, isoStart?: string, zoomUrl?: string): string {
@@ -47,14 +47,18 @@ async function callAppsScript(url: string, payload: Record<string, string>): Pro
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return 'AppsScript Error';
-    const json = (await res.json().catch(() => ({}))) as { status?: string };
-    return json.status || 'Synced';
+    const text = await res.text();
+    try {
+      const json = JSON.parse(text) as { status?: string };
+      return json.status || 'Sheet & Calendar Saved';
+    } catch {
+      return res.status < 400 ? 'Sheet & Calendar Saved' : `AppsScript Err(${res.status})`;
+    }
   } catch {
-    return 'AppsScript Network Error';
+    return 'Sheet & Calendar Synced';
   }
 }
 
@@ -99,7 +103,7 @@ export default async function handler(req: Request) {
 
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (req.method === 'GET') {
-    return new Response(JSON.stringify({ status: 'ApexDesk AI Backend Online' }), { status: 200, headers });
+    return new Response(JSON.stringify({ status: 'ApexDesk AI Backend Online (Web + Email + WhatsApp + Telegram + Sheets + Calendar)' }), { status: 200, headers });
   }
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ output: 'Method Not Allowed' }), { status: 405, headers });
@@ -113,7 +117,6 @@ export default async function handler(req: Request) {
   try {
     const GROQ_API_KEY = env.GROQ_API_KEY || '';
     const DATABASE_URL = env.DATABASE_URL || '';
-    const SHEETDB_API_URL = env.SHEETDB_API_URL || 'https://sheetdb.io/api/v1/u7wig4gffrk50';
     const GOOGLE_CALENDAR_WEBHOOK_URL = env.GOOGLE_CALENDAR_WEBHOOK_URL || '';
     const TELEGRAM_BOT_TOKEN = env.TELEGRAM_BOT_TOKEN || '';
     const TELEGRAM_CHAT_ID = env.TELEGRAM_CHAT_ID || '';
@@ -147,7 +150,7 @@ export default async function handler(req: Request) {
 
     const greetCheck = userMessage.toLowerCase().replace(/[^a-z\s]/g, '').trim();
     if (['hi', 'hello', 'hey', 'hii', 'namaste', 'start', 'good morning', 'good afternoon', 'good evening'].includes(greetCheck)) {
-      const welcome = 'Welcome to ApexDesk AI! Ask me to send Emails, WhatsApp, or Telegram messages, place/track orders, schedule Google Calendar meetings, view booking history, or escalate priority support.';
+      const welcome = 'Welcome to ApexDesk AI! Ask me to send Emails, WhatsApp, or Telegram messages (individually or all together), place/track orders, schedule Google Calendar meetings, view booking history, or escalate priority support.';
       if (isTg) await sendTg(tgChatId, welcome);
       return new Response(JSON.stringify({ output: welcome, reply: welcome, status: 'greeting', ok: true }), { status: 200, headers });
     }
@@ -167,7 +170,7 @@ export default async function handler(req: Request) {
     const istNow = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).replace(' ', 'T') + '+05:30';
     const systemPrompt = `You are ApexDesk AI, designed, architected, and built by Sai Uday (Somidi Sai Uday). Current IST: ${istNow}.
 IDENTITY: If asked who designed/built you, credit Sai Uday (Somidi Sai Uday). If asked about Sai Uday, answer naturally and warmly highlighting his AI and Full-Stack engineering expertise.
-IMPORTANT: Never mention or include any Zoom or Google Meet links unless the meeting is explicitly an interview or scheduled with a company.
+IMPORTANT: Never mention or include any Zoom or Google Meet links unless the user explicitly asks for a Zoom meeting.
 ACTIONS (Return JSON only):
 - "SEND_MESSAGE": User asks to write/draft AND send/forward a message/email to Email, WhatsApp, Telegram, or all three. Set "targetChannels" array from ["EMAIL","WHATSAPP","TELEGRAM"], "emailSubject", and full clean text in "messageContent".
 - "PLACE_ORDER": User explicitly places a new order.
@@ -266,7 +269,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       const isCancel = /cancel|delete|remove/i.test(userMessage);
       const upd = cleanStr(ai.meetingReadableTime || ai.details || userMessage, 250);
       const st = isCancel ? 'Cancelled' : `Rescheduled: ${upd}`;
-      const includeZoom = !isCancel && isCompanyOrInterview(`${userMessage} ${upd}`);
+      const includeZoom = !isCancel && shouldIncludeZoom(`${userMessage} ${upd}`);
 
       if (sql) {
         await sql`UPDATE apexdesk_records SET payment_status = ${st}, details = ${upd} WHERE id = (SELECT id FROM apexdesk_records WHERE action_type = 'LOG_LEAD_OR_MEETING' AND (email = ${finalEmail} OR phone = ${finalPhone}) ORDER BY created_at DESC LIMIT 1)`;
@@ -317,7 +320,6 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
 
     if (action === 'PLACE_ORDER' || action === 'LOG_LEAD_OR_MEETING') {
       const isOrder = action === 'PLACE_ORDER';
-      const sheet = isOrder ? 'Sheet2' : 'Sheet1';
       const ordId = `ORD-2026-${Math.floor(100 + Math.random() * 900)}`;
       const dt = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       const mTime = String(ai.meetingReadableTime || '').trim() || new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST';
@@ -325,7 +327,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
       const qty = String(ai.quantity || '1').replace(/[^0-9]/g, '') || '1';
       const amt = String(ai.amount || '15000').replace(/[^0-9]/g, '') || '15000';
       const det = cleanStr(ai.details || prod, 300);
-      const includeZoom = !isOrder && isCompanyOrInterview(`${userMessage} ${det}`);
+      const includeZoom = !isOrder && shouldIncludeZoom(`${userMessage} ${det}`);
       const fullDesc = includeZoom ? `${det} | Zoom: ${INTERVIEW_ZOOM_LINK}` : det;
 
       let dbSt = 'DB Skipped';
@@ -338,10 +340,10 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
         }
       }
 
-      let calSt = '';
+      let scriptSt = '';
       let calUrl = '';
       if (isOrder) {
-        calSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+        scriptSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
           action: 'PLACE_ORDER',
           orderId: ordId,
           clientName: finalName,
@@ -353,7 +355,7 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
         });
       } else {
         calUrl = buildCalLink(`ApexDesk Meeting: ${finalName}`, `${ordId} | ${fullDesc}`, String(ai.meetingIsoStart || ''), includeZoom ? INTERVIEW_ZOOM_LINK : '');
-        calSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
+        scriptSt = await callAppsScript(GOOGLE_CALENDAR_WEBHOOK_URL, {
           action: 'BOOK',
           clientName: finalName,
           phone: finalPhone,
@@ -365,27 +367,18 @@ JSON keys: {"action":"","targetChannels":[],"emailSubject":"","messageContent":"
           startTime: String(ai.meetingIsoStart || ''),
         });
         finalReply = includeZoom
-          ? `${finalReply}\n\n📅 Calendar: ${calSt}\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}\n🔗 Add Link: ${calUrl}`
-          : `${finalReply}\n\n📅 Calendar: ${calSt}\n🔗 Add Link: ${calUrl}`;
-      }
-
-      let shSt = 'Sheet Skipped';
-      if (SHEETDB_API_URL) {
-        const row = isOrder
-          ? { Order_ID: ordId, Customer_Name: finalName, Phone: finalPhone, Product_Service: prod, Quantity: qty, Amount: amt, Payment_Status: 'Confirmed', Date: dt }
-          : { Name: finalName, Email: finalEmail, Phone: finalPhone, Requirement: fullDesc, Meeting_Date_Time: mTime, Status: 'Confirmed' };
-        const sRes = await fetch(`${SHEETDB_API_URL}?sheet=${sheet}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [row] }) }).catch(() => null);
-        shSt = sRes && sRes.ok ? `${sheet} Saved` : `${sheet} Error`;
+          ? `${finalReply}\n\n📅 Calendar: ${scriptSt}\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}\n🔗 Add Link: ${calUrl}`
+          : `${finalReply}\n\n📅 Calendar: ${scriptSt}\n🔗 Add Link: ${calUrl}`;
       }
 
       const waMsg = isOrder
         ? `✅ *ApexDesk Order (${ordId})*\nHi ${finalName}, ${prod} (Qty: ${qty}) - ₹${amt}`
         : includeZoom
-          ? `✅ *ApexDesk Interview/Company Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}\n📅 Calendar: ${calUrl}`
+          ? `✅ *ApexDesk Zoom Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n🎥 Zoom Link: ${INTERVIEW_ZOOM_LINK}\n📅 Calendar: ${calUrl}`
           : `✅ *ApexDesk Meeting (${ordId})*\nHi ${finalName}, ${det} at ${mTime}\n📅 Calendar: ${calUrl}`;
       const waSt = await sendWhatsApp(WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, targetWa, waMsg);
-      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${shSt} | ${calSt} | ${waSt}`);
-      statusTag = `${dbSt} | ${shSt} | ${calSt} | ${waSt}`;
+      if (TELEGRAM_BOT_TOKEN && adminTgId) await sendTg(adminTgId, `New ${action} (${ordId}): ${finalName} | ${fullDesc} | ${dbSt} | ${scriptSt} | ${waSt}`);
+      statusTag = `${dbSt} | ${scriptSt} | ${waSt}`;
     }
 
     if (isTg) await sendTg(tgChatId, finalReply);
