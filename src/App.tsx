@@ -26,12 +26,14 @@ export default function App() {
   const [selectedChannel, setSelectedChannel] = useState<string>("WhatsApp");
   const [clientName, setClientName] = useState<string>("");
   const [clientPhone, setClientPhone] = useState<string>("");
+  const [meetingDate, setMeetingDate] = useState<string>("");
+  const [meetingTime, setMeetingTime] = useState<string>("11:30");
   const [inputMessage, setInputMessage] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome-1",
       sender: "agent",
-      text: "Hello! Welcome to ApexDesk Multi-Level AI Agent. Ask me to place or track orders, book or reschedule appointments, view your history, or escalate urgent support.",
+      text: "Hello! Welcome to ApexDesk Multi-Level AI Agent. Ask me to place or track orders, schedule or reschedule Google Calendar meetings, view your history, or escalate urgent support.",
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       channel: "System",
     },
@@ -112,6 +114,16 @@ export default function App() {
     a.download = `apexdesk-transcript-${Date.now()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleQuickCalendarBook = () => {
+    const chosenDate = meetingDate || "tomorrow";
+    const chosenTime = meetingTime || "11:30";
+    const leadLabel = clientName.trim() ? ` for ${clientName.trim()}` : "";
+    const phoneLabel = clientPhone.trim() ? ` (phone: ${clientPhone.trim()})` : "";
+    setInputMessage(
+      `Schedule a client demo meeting on ${chosenDate} at ${chosenTime} IST${leadLabel}${phoneLabel}, save it in Google Calendar and Lead CRM sheet, and send confirmation.`
+    );
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -298,6 +310,10 @@ export default function App() {
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Google Calendar Auto-Sync</span>
+              <span className="text-emerald-400 font-semibold">Active</span>
+            </div>
+            <div className="flex items-center justify-between text-xs text-slate-300">
               <span>9:00 AM Daily Reports</span>
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
@@ -382,7 +398,7 @@ export default function App() {
               Activate Your 7-Day Free Trial
             </h2>
             <p className="text-slate-400 text-sm max-w-lg mx-auto">
-              Enter your business email in the left sidebar and accept the Terms & Conditions to test live order logging, WhatsApp notifications, appointment scheduling, and lead capture.
+              Enter your business email in the left sidebar and accept the Terms & Conditions to test live order logging, WhatsApp notifications, Google Calendar scheduling, and lead capture.
             </p>
           </div>
         ) : !isTrialActive ? (
@@ -479,6 +495,36 @@ export default function App() {
                 />
               </div>
 
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-indigo-400">
+                    📅 Google Calendar Slot
+                  </span>
+                  <span className="text-[10px] text-emerald-400">Auto-Sync</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    value={meetingDate}
+                    onChange={(e) => setMeetingDate(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="time"
+                    value={meetingTime}
+                    onChange={(e) => setMeetingTime(e.target.value)}
+                    className="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleQuickCalendarBook}
+                  className="w-full py-1.5 px-3 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-xs font-semibold text-white transition"
+                >
+                  Prepare Calendar Booking Prompt
+                </button>
+              </div>
+
               <div className="pt-2 border-t border-slate-800 space-y-2">
                 <p className="text-xs font-semibold text-slate-400">
                   Quick Test Actions
@@ -504,16 +550,16 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() =>
-                    triggerQuickPrompt("Book an appointment for tomorrow at 11:00 AM and send confirmation.")
+                    triggerQuickPrompt("Book an appointment for tomorrow at 11:30 AM IST in Google Calendar and send confirmation.")
                   }
                   className="w-full text-left text-xs p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
                 >
-                  📅 Book Appointment + WhatsApp Alert
+                  📅 Book Calendar Appointment + WhatsApp
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    triggerQuickPrompt("Reschedule my scheduled meeting to tomorrow at 4:00 PM.")
+                    triggerQuickPrompt("Reschedule my scheduled meeting to tomorrow at 4:00 PM IST.")
                   }
                   className="w-full text-left text-xs p-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
                 >
@@ -540,7 +586,7 @@ export default function App() {
               </div>
             </section>
 
-            <section className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col h-[640px]">
+            <section className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col h-[680px]">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2">
                 <h2 className="text-base font-semibold text-white">
                   Live Multi-Level Agent Console ({selectedChannel})
@@ -585,7 +631,7 @@ export default function App() {
 
                 {loading && (
                   <div className="mr-auto bg-slate-950 border border-slate-800 px-4 py-2.5 rounded-2xl text-xs text-indigo-400">
-                    ApexDesk AI is syncing Neon PostgreSQL, Google Sheets, WhatsApp & Telegram...
+                    ApexDesk AI is syncing Neon PostgreSQL, Google Sheets, Calendar, WhatsApp & Telegram...
                   </div>
                 )}
               </div>
@@ -625,7 +671,7 @@ export default function App() {
             </h3>
             <ul className="list-disc pl-5 space-y-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
               <li>
-                <strong className="text-white">Service Scope:</strong> ApexDesk AI provides automated lead capture, order processing, appointment scheduling, and multi-channel notifications across Web, WhatsApp, Telegram, and Gmail.
+                <strong className="text-white">Service Scope:</strong> ApexDesk AI provides automated lead capture, order processing, Google Calendar appointment scheduling, and multi-channel notifications across Web, WhatsApp, Telegram, and Gmail.
               </li>
               <li>
                 <strong className="text-white">Data Privacy & Security:</strong> Contact details (Name, Phone, Email) submitted during interactions are stored securely in Neon PostgreSQL and Google Sheets strictly for service fulfillment. Phone numbers are masked in administrative alerts.
