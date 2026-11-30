@@ -8,10 +8,6 @@ interface ChatMessage {
   channel: string;
 }
 
-// Local Docker n8n + ngrok / NGINX URL (Saved in comments for local testing):
-// const N8N_APEXDESK_WEBHOOK_URL = "https://ivory-uselessly-bouncy.ngrok-free.dev/webhook/contact";
-
-// 24/7 Live Vercel Serverless Backend URL:
 const N8N_APEXDESK_WEBHOOK_URL = "/api/agent";
 const RAZORPAY_MONTHLY_LINK = "https://rzp.io/rzp/QDWrlSDb";
 const RAZORPAY_ONETIME_LINK = "https://rzp.io/rzp/lyzkgVe";
@@ -34,7 +30,7 @@ export default function App() {
     {
       id: "welcome-1",
       sender: "agent",
-      text: "Hello! Welcome to ApexDesk Multi-Level AI Agent. Ask me to place or track orders in Google Sheets, book appointments, manage leads, or send email confirmations.",
+      text: "Hello! Welcome to ApexDesk Multi-Level AI Agent. Ask me to place or track orders, book or reschedule appointments, view your history, or escalate urgent support.",
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       channel: "System",
     },
@@ -274,19 +270,15 @@ export default function App() {
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Google Sheets Orders Sheet</span>
+              <span>Neon PostgreSQL Primary DB</span>
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Google Sheets Lead CRM</span>
+              <span>Google Sheets Orders & CRM</span>
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Google Calendar Booking</span>
-              <span className="text-emerald-400 font-semibold">Active</span>
-            </div>
-            <div className="flex items-center justify-between text-xs text-slate-300">
-              <span>Gmail Auto-Confirmations</span>
+              <span>9:00 AM Daily Reports</span>
               <span className="text-emerald-400 font-semibold">Active</span>
             </div>
           </div>
@@ -370,7 +362,7 @@ export default function App() {
               Activate Your 7-Day Free Trial
             </h2>
             <p className="text-slate-400 text-sm max-w-lg mx-auto">
-              Enter your business email in the left sidebar and accept the Terms & Conditions to test live order logging in Google Sheets, appointment scheduling, lead capture, and Gmail confirmations.
+              Enter your business email in the left sidebar and accept the Terms & Conditions to test live order logging, WhatsApp notifications, appointment scheduling, and lead capture.
             </p>
           </div>
         ) : !isTrialActive ? (
@@ -408,230 +400,4 @@ export default function App() {
                 rel="noopener noreferrer"
                 className="py-2.5 px-6 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white"
               >
-                Buy Full License — ₹20,000
-              </a>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 h-fit">
-              <h2 className="text-base font-semibold text-white">
-                Channel & Client Context
-              </h2>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1.5">
-                  Active Channel Simulation
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {["WhatsApp", "Telegram", "Web Chat"].map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => setSelectedChannel(ch)}
-                      className={`py-2 px-2 rounded-lg text-xs font-semibold border transition ${
-                        selectedChannel === ch
-                          ? "bg-indigo-600 border-indigo-500 text-white"
-                          : "bg-slate-950 border-slate-800 text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">
-                  Client / Customer Name
-                </label>
-                <input
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="e.g. Karthik Sharma"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">
-                  Client Phone / ID
-                </label>
-                <input
-                  type="text"
-                  value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
-                  placeholder="e.g. +91 9876543210"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="pt-2 border-t border-slate-800 space-y-2">
-                <p className="text-xs font-semibold text-slate-400">
-                  Quick Test Actions
-                </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerQuickPrompt("Place a new order for 2 Enterprise AI Packages and log it in the Orders Google Sheet.")
-                  }
-                  className="w-full text-left text-xs p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                >
-                  📦 Place New Order in Orders Sheet
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerQuickPrompt("Check the status of my latest order from the Orders Google Sheet.")
-                  }
-                  className="w-full text-left text-xs p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                >
-                  🔍 Track Order Status (Orders Sheet)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerQuickPrompt("Book an appointment for tomorrow at 11:00 AM and send confirmation email.")
-                  }
-                  className="w-full text-left text-xs p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                >
-                  📅 Book Calendar Appointment + Gmail
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerQuickPrompt("Register me as a new high-priority lead in the Lead CRM Google Sheet.")
-                  }
-                  className="w-full text-left text-xs p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                >
-                  📊 Log New Lead in Lead CRM Sheet
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    triggerQuickPrompt("Cancel my scheduled meeting and update my status.")
-                  }
-                  className="w-full text-left text-xs p-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 transition"
-                >
-                  ❌ Cancel Meeting & Update Status
-                </button>
-              </div>
-            </section>
-
-            <section className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col h-[610px]">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                <h2 className="text-base font-semibold text-white">
-                  Live Multi-Level Agent Console ({selectedChannel})
-                </h2>
-                <span className="text-xs text-slate-400">
-                  Trial User: {activeEmail}
-                </span>
-              </div>
-
-              <div className="flex-1 overflow-y-auto py-4 space-y-3 pr-1">
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col max-w-[82%] ${
-                      msg.sender === "user" ? "ml-auto items-end" : "mr-auto items-start"
-                    }`}
-                  >
-                    <div
-                      className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                        msg.sender === "user"
-                          ? "bg-indigo-600 text-white rounded-br-sm"
-                          : "bg-slate-950 border border-slate-800 text-slate-200 rounded-bl-sm"
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
-                    <span className="text-[10px] text-slate-500 mt-1 px-1">
-                      {msg.channel} • {msg.timestamp}
-                    </span>
-                  </div>
-                ))}
-
-                {loading && (
-                  <div className="mr-auto bg-slate-950 border border-slate-800 px-4 py-2.5 rounded-2xl text-xs text-indigo-400">
-                    ApexDesk AI is updating Orders, Leads, Calendar & Gmail...
-                  </div>
-                )}
-              </div>
-
-              {error && (
-                <div className="mb-3 p-2.5 rounded-lg bg-rose-950/70 border border-rose-800 text-xs text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              <form onSubmit={handleSendMessage} className="pt-3 border-t border-slate-800 flex gap-2">
-                <input
-                  type="text"
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  placeholder={`Message ApexDesk AI via ${selectedChannel}...`}
-                  className="flex-1 px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputMessage.trim() || loading}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:cursor-not-allowed text-sm font-semibold text-white transition"
-                >
-                  Send
-                </button>
-              </form>
-            </section>
-          </div>
-        )}
-      </main>
-
-      {showTermsModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 text-slate-100 max-h-[85vh] overflow-y-auto shadow-2xl">
-            <h3 className="text-lg font-bold text-indigo-400 mb-3">
-              ApexDesk AI — Terms, Privacy & Refund Policy
-            </h3>
-            <ul className="list-disc pl-5 space-y-2.5 text-xs md:text-sm text-slate-300 leading-relaxed">
-              <li>
-                <strong className="text-white">Service Scope:</strong> ApexDesk AI provides automated lead capture, order processing, appointment scheduling, and multi-channel notifications across Web, WhatsApp, Telegram, and Gmail.
-              </li>
-              <li>
-                <strong className="text-white">Data Privacy & Security:</strong> Contact details (Name, Phone, Email) submitted during interactions are stored securely in Neon PostgreSQL and Google Sheets strictly for service fulfillment. Phone numbers are masked in administrative alerts.
-              </li>
-              <li>
-                <strong className="text-white">Acceptable Use:</strong> Users agree not to use the platform for unsolicited spam messages or violate WhatsApp/Telegram messaging policies.
-              </li>
-              <li>
-                <strong className="text-white">Subscriptions & Refunds:</strong> A 7-day free trial is provided per business email. Commercial Monthly (₹999/mo) and Full App License (₹20,000) plans are activated upon payment verification via Razorpay and are non-refundable once activated unless a verified technical fault prevents service delivery.
-              </li>
-              <li>
-                <strong className="text-white">Support Contact:</strong> For billing or technical support, contact{" "}
-                <span className="text-indigo-400">saiuday8161@gmail.com</span>.
-              </li>
-            </ul>
-            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowTermsModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleTermsChange(true);
-                  setShowTermsModal(false);
-                }}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition"
-              >
-                Accept & Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+                Buy Full License — ₹20,
