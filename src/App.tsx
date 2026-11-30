@@ -50,13 +50,13 @@ export default function App() {
 
     setActiveEmail(cleanEmail);
 
-    if (cleanEmail === ADMIN_EMAIL) {
-      setDaysLeft(999);
-      setIsTrialActive(true);
-      setExpiryDateStr("Lifetime Unlimited");
-      return;
-    }
-
+    if (cleanEmail === "saiuday8161@gmail.com") {
+       setActiveEmail(cleanEmail);
+       setDaysLeft(999);
+       setIsTrialActive(true);
+       setExpiryDateStr("Lifetime Admin Access");
+       return;
+     }
     const storageKey = `apexdesk_trial_${cleanEmail}`;
     let startTimestamp = localStorage.getItem(storageKey);
 
